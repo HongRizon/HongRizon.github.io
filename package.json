@@ -5,8 +5,9 @@
     "data": "node tools/fetch-data.mjs",
     "build": "node build.mjs",
     "images": "node tools/og.mjs",
-    "validate": "html-validate --config qa/.htmlvalidate.json index.html",
-    "qa": "node qa/parity.js && node qa/interact.js && node qa/print.js && node qa/axe.js"
+    "validate": "html-validate --config qa/.htmlvalidate.json index.html usdkrw.html 404.html",
+    "qa": "node qa/profile.js && node qa/parity.js && node qa/interact.js && node qa/print.js && node qa/axe.js && node qa/contrast.js && node qa/portable.js && node qa/details.js",
+    "shots": "node qa/shots.js && node qa/layout.js"
   },
   "devDependencies": {
     "axe-core": "^4.10.2",

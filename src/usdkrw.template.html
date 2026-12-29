@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>USD/KRW prediction intervals | SeungBin Hong</title>
+<meta name="description" content="Compare historical USD/KRW exchange rates with a 20-step volatility forecast. Download the Python code, observed rates or selected forecast.">
+<meta name="author" content="SeungBin Hong">
+<meta property="og:title" content="USD/KRW prediction intervals | SeungBin Hong">
+<meta property="og:description" content="Explore historical EWMA forecasts and compare one-step, endpoint and full-path coverage.">
+<meta property="og:url" content="https://hongrizon.github.io/usdkrw.html">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://hongrizon.github.io/og.png">
+<link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+<link rel="canonical" href="https://hongrizon.github.io/usdkrw.html">
+<meta name="color-scheme" content="light dark">
+{{THEME_META}}
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+{{THEME_INIT}}
+<style>
+{{THEME}}
+:root{
+ --surface:var(--wash);--up:var(--plot);--down:var(--plot);--miss:var(--rust);
+ --page:1056px;--gutter:clamp(16px,5vw,56px)
+}
+/* Base */
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:24px;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:1rem/1.55 var(--sans);padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+h1,h2,h3,p,figure,dl,dd,fieldset{margin:0}
+fieldset{border:0;padding:0;min-width:0}
+legend{padding:0}
+h1,h2,h3{text-wrap:balance}
+p{text-wrap:pretty}
+time{white-space:nowrap}
+a:hover{color:var(--rust);text-decoration-color:currentColor}
+button,input{font:inherit;color:inherit}
+button{border:0;background:none;padding:0;cursor:pointer}
+button:disabled{cursor:default}
+a,button,input,summary{-webkit-tap-highlight-color:transparent}
+:where(a,button,input,summary,[tabindex]):focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+[hidden]{display:none!important}
+svg,canvas{max-width:100%}
+main,section,article,div{min-width:0}
+.wrap{width:calc(100% - var(--gutter)*2);max-width:var(--page);margin-inline:auto}
+.sr-only{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
+.skip{position:fixed;z-index:100;top:10px;left:12px;transform:translateY(-180%);clip-path:inset(50%);background:var(--ink);color:var(--paper);padding:12px 18px;text-decoration:none}
+.skip:focus{transform:none;clip-path:none}
+/* Segmented control: a row of radios that reads like a small nav */
+.segmented{display:inline-flex;align-items:center;vertical-align:middle}
+.segmented label{position:relative;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 8px;cursor:pointer}
+.segmented input{position:absolute;inset:0;z-index:1;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.segmented input:disabled{cursor:default}
+.segmented span{position:relative;font-size:12px;line-height:1;padding:4px 0;color:var(--muted);white-space:nowrap}
+.segmented label:hover span{color:var(--ink)}
+.segmented input:checked+span{color:var(--ink)}
+.segmented input:checked+span::after{content:"";position:absolute;left:0;right:0;bottom:-3px;height:1px;background:currentColor}
+.segmented input:focus-visible+span{outline:2px solid var(--accent);outline-offset:4px}
+.segmented input:disabled+span{opacity:.45}
+.seg-label{font-size:12px;color:var(--muted);margin-right:2px}
+.metrics{display:grid;grid-template-columns:1fr 1fr 1.25fr 1fr;gap:20px;padding:18px 0;border-top:1px solid var(--strong)}
+.metric{border-right:1px solid var(--line);padding-right:24px}
+.metric:last-child{border-right:0;padding-right:0}
+.metric dt{font-size:12px;line-height:1.5;color:var(--muted);margin-bottom:8px}
+.metric dd{font-size:clamp(1.3rem,2.55vw,1.7rem);line-height:1.25;letter-spacing:-.02em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.metric .unit{display:block;font-size:12px;letter-spacing:0;line-height:1.5;color:var(--muted);margin-top:4px}
+.metric:first-child dd{letter-spacing:-.01em}
+.metric:nth-child(3) dd{color:var(--accent)}
+.figure-meta{display:flex;justify-content:space-between;align-items:baseline;gap:20px;min-height:32px;font-size:12px;color:var(--muted)}
+#fx-hover{flex:1;min-width:0;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+#fx-hover.is-live{color:var(--ink)}
+.plot{position:relative;height:clamp(244px,27vw,306px)}
+.chart-ready .plot{touch-action:pan-y pinch-zoom;cursor:crosshair}
+.plot canvas{position:absolute;inset:0;width:100%;height:100%;visibility:hidden}
+.chart-ready .plot canvas{visibility:visible}
+.chart-ready .fallback{visibility:hidden}
+.fallback{position:absolute;inset:0}
+/* The static figure shares the canvas geometry: 2px left, 57px right, 13px top, 31px bottom. */
+.static-frame{position:absolute;left:2px;right:57px;top:13px;bottom:31px}
+.static-frame>svg{width:100%;height:100%;display:block}
+.static-x,.static-y{position:absolute;font:12px/1.3 var(--sans);color:var(--muted);white-space:nowrap}
+.static-y{left:calc(100% + 9px);transform:translateY(-50%)}
+.static-x{bottom:-24px;margin-left:3px}
+.static-x::before{content:"";position:absolute;left:-3px;top:-7px;height:5px;border-left:1px solid var(--line)}
+.legend{display:flex;flex-wrap:wrap;align-items:center;gap:8px 22px;padding:12px 0 16px;color:var(--muted);font-size:12px;border-bottom:1px solid var(--line)}
+.legend>span{display:inline-flex;align-items:center;gap:8px}
+.swatch{display:inline-block;width:20px;height:0;border-top:2px solid var(--ink);flex:none}
+.swatch.future{border-top:2px dashed var(--ink)}
+.swatch.dot{width:8px;height:8px;border:1.5px solid var(--miss);border-radius:50%;background:var(--paper)}
+.swatch.inner,.swatch.full{height:12px;background:var(--up);border:0}
+.swatch.full{opacity:var(--band-a)}
+.swatch.inner{opacity:calc(var(--band-a) + var(--band-b) * (1 - var(--band-a)))}
+.chart-controls{padding-top:7px}
+.control-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;min-height:44px;gap:0 8px}
+.control-head>label{font-weight:700;font-size:13px}
+.shortcuts{display:flex;gap:4px;margin-right:auto}
+.control-button{min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;padding:8px;font-size:16px;border:1px solid transparent}
+.control-button:hover:not(:disabled){border-color:var(--strong);background:var(--surface)}
+.control-button.text{font-size:12px;padding:8px 10px;color:var(--accent)}
+.control-button:disabled{color:var(--muted)}
+.control-button.text:disabled{text-decoration:underline;text-underline-offset:5px}
+.range-row{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:12px;align-items:center}
+input[type="range"]{-webkit-appearance:none;appearance:none;display:block;width:100%;height:44px;margin:0;background:transparent;cursor:ew-resize}
+input[type="range"]:disabled{cursor:default;opacity:.5}
+input[type="range"]::-webkit-slider-runnable-track{height:2px;background:var(--strong)}
+input[type="range"]::-moz-range-track{height:2px;background:var(--strong)}
+input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;margin-top:-7px;border-radius:50%;background:var(--accent);border:2px solid var(--accent)}
+input[type="range"]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:var(--accent);border:2px solid var(--accent)}
+input[type="range"]:focus-visible{outline:none}
+input[type="range"]:focus-visible::-webkit-slider-thumb{outline:2px solid var(--accent);outline-offset:3px}
+input[type="range"]:focus-visible::-moz-range-thumb{outline:2px solid var(--accent);outline-offset:3px}
+.control-caption{display:flex;justify-content:space-between;gap:20px;padding:0 56px 8px;color:var(--muted);font:12px/1.6 var(--sans);font-variant-numeric:tabular-nums}
+.outcome{background:var(--surface);margin-top:8px;padding:14px 16px;font-size:14px;line-height:1.65;color:var(--text)}
+.disclosures{border-top:1px solid var(--strong)}
+details{border-bottom:1px solid var(--line)}
+summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:20px;min-height:52px;font-size:15px;padding:8px 0;cursor:pointer}
+summary:hover{color:var(--rust)}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";font-size:18px;line-height:1;color:var(--muted)}
+details[open]>summary::after{content:"−"}
+.details-content{padding:0 0 16px;color:var(--muted);font-size:.875rem}
+.method-note,.sources{display:flex;flex-wrap:wrap;align-items:center}
+.method-note{color:var(--ink);column-gap:24px;line-height:1.65;margin-top:-6px}
+#replication{background:var(--paper);color:var(--ink);width:min(27rem,calc(100% - 24px));max-height:90vh;max-height:90dvh;overflow:auto;overscroll-behavior:contain;padding:16px clamp(16px,5vw,26px) 22px;margin:auto;border:1px solid var(--strong);font-size:.875rem;line-height:1.55}
+#replication::backdrop{background:rgba(8,21,20,.45)}
+.replication-head{display:flex;justify-content:space-between;align-items:center}
+.replication-head h3{font:1.5rem/1.2 var(--serif)}
+.replication-head button{width:44px;height:44px;font-size:1.5rem;margin-right:-10px}
+#replication p{margin-top:10px}
+#replication code{font:inherit;color:var(--accent);white-space:nowrap}
+#replication dl{margin-top:16px;border-block:1px solid var(--strong);font-variant-numeric:tabular-nums}
+#replication dl div{display:grid;grid-template-columns:1fr auto 4.5em;align-items:baseline;padding-block:8px}
+#replication dl div+div{border-top:1px solid var(--line)}
+#replication dd{text-align:right}
+#replication dd:last-child{color:var(--accent);font-weight:bold}
+#replication dl~p{color:var(--muted);font-size:.94em}
+.interval-rule{display:flex;align-items:baseline;flex-wrap:wrap;justify-content:space-between;gap:0 8px;margin-top:14px}
+.interval-rule+.interval-rule{margin-top:2px}
+.interval-rule [role=math]{font-size:1.03em;white-space:nowrap}
+@media(max-width:359px){#replication{font-size:.8rem}}
+@supports not selector(:popover-open){.method-note button,#replication{display:none}}
+@media print{#replication,.method-note button{display:none}}
+.sources{font-size:.82rem;column-gap:.5em}
+.sources a{display:inline-flex;align-items:center;min-height:36px}
+.downloads{display:flex;flex-wrap:wrap;gap:0 28px}
+.downloads a{display:inline-flex;align-items:center;min-height:44px;gap:.38em;white-space:nowrap}
+.downloads svg{width:1.1em;height:1.1em;flex:none;fill:none;stroke:currentColor;stroke-width:1.45;stroke-linecap:round;stroke-linejoin:round}
+.table-scroll{max-height:min(54vh,450px);overflow:auto;scroll-padding-top:3.3rem}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:.84rem;font-variant-numeric:tabular-nums;line-height:1.55}
+caption{text-align:left;line-height:1.5;padding-bottom:12px}
+th,td{text-align:right;padding:10px 16px;border-bottom:1px solid var(--line);vertical-align:middle}
+th:first-child{text-align:left}
+thead th{position:sticky;top:0;z-index:1;background:var(--surface);color:var(--ink);font-weight:700}
+thead small,.short-label{display:none}
+#forecast-data .details-content{container-type:inline-size}
+tbody th{font-weight:400;color:var(--muted)}
+tbody td:last-child{color:var(--ink);font-weight:700}
+.bounds span{white-space:nowrap}
+.bounds i{margin-inline:.35em;font-style:normal}
+.bounds i::before{content:"–"}
+tbody tr:last-child>*{border:0}
+@media(hover:hover){tbody tr:hover{background:var(--surface)}}
+@media screen and (max-width:740px){
+ .table-scroll{max-height:min(60vh,480px);scroll-padding-top:4rem}
+ table{font-size:clamp(.75rem,3.4vw,.875rem)}
+ th,td{padding:8px 4px}
+ th:first-child{padding-left:6px}
+ th:last-child,td:last-child{padding-right:6px}
+ thead small{display:block;font-weight:400;color:var(--muted);font-size:.86em}
+ .bounds span{display:block}
+ .bounds i{display:none}
+ .bounds span:last-child{color:var(--ink)}
+}
+@media screen and (max-width:420px){
+ .downloads{font-size:.82rem;gap:0 10px;justify-content:space-between}
+ .method-note,.sources{font-size:.8rem}
+ .method-note{justify-content:space-between;column-gap:8px}
+}
+@media screen and (max-width:359px){
+ .downloads{font-size:.77rem}
+ .method-note{font-size:.78rem}
+ .bounds{padding-inline:2px}
+}
+/* Respect larger text preferences on narrow phones without shrinking the rates. */
+@container (max-width:14rem){
+ thead .long-label{display:none}
+ thead .short-label{display:inline}
+ caption{text-wrap:balance}
+ tbody td{letter-spacing:-.02em}
+ thead th,tbody th,tbody td,th:first-child,th:last-child,td:last-child{padding-inline:2px}
+}
+.widget-error,.noscript-note{font-size:13px;line-height:1.7;color:var(--muted);margin-top:16px}
+
+.site-head,.footer{display:flex;flex-wrap:wrap;gap:0 10px;align-items:center;justify-content:space-between;font-size:13px}
+.site-head{min-height:68px;border-bottom:1px solid var(--line)}
+.site-head a,.footer a,.text-link{display:inline-flex;align-items:center;min-height:44px}
+.site-head a,.footer a{text-decoration:none}
+.site-head a{color:var(--ink);font-size:.875rem;letter-spacing:-.018em;font-weight:700}
+.footer a:not(:hover){color:var(--quiet)}
+.site-head a:hover,.footer a:hover{text-decoration:underline}
+.site-head a:hover{color:var(--accent)}
+.text-link{color:var(--accent);text-decoration:underline;text-underline-offset:.2em;text-decoration-thickness:1px}
+.text-link:hover{color:var(--rust)}
+.footer{margin-top:32px;padding-block:14px;border-top:1px solid var(--line);color:var(--muted)}
+.intro{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:10px 30px;padding:30px 0 23px}
+h1,h2{font-family:var(--serif);font-weight:400;line-height:1.2;letter-spacing:-.035em}
+h1{font-size:clamp(2rem,4.1vw,3rem)}
+h2{font-size:clamp(1.625rem,2.4vw,1.9375rem);letter-spacing:-.024em}
+.intro p,.coverage p{margin-top:10px;max-width:66ch;color:var(--muted);font-size:14px}
+.snapshot{color:var(--muted);font-size:12px;padding-bottom:1px}
+.snapshot time{color:var(--ink)}
+.coverage{margin:36px 0 28px}
+.coverage p{max-width:80ch}
+.example.text-link{display:block;min-height:40px;text-align:left}
+.coverage dl{margin-top:18px;display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
+.coverage dl div{border-top:1px solid var(--line);padding:14px 0}
+.coverage dt{font-size:13px}
+.coverage dd{font-size:clamp(1.5rem,3.75vw,2.3rem);line-height:1.5;font-variant-numeric:tabular-nums;letter-spacing:-.025em;color:var(--accent)}
+:is(html:not(.js),.chart-error) :is(.chart-controls,.help,.example){display:none}
+@media(max-width:800px){
+ .metrics{grid-template-columns:1fr 1fr;gap:14px 20px}
+ .metric:nth-child(2){border:0;padding-right:0}
+ .intro{padding:26px 0 20px}
+ .legend{gap:8px 16px}
+ .coverage dl{gap:12px}
+ .coverage dt{min-height:3.4em}
+}
+@media(max-width:640px){
+ .metric:first-child,.metric:last-child{grid-column:1/-1;border:0;padding:0;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:3px 12px}
+ .metric:first-child dt,.metric:last-child dt{margin:0}
+ .metric:first-child dd,.metric:last-child dd{font-size:1.1rem;letter-spacing:-.01em}
+ .metric:nth-child(2){border-right:1px solid var(--line);padding-right:8px}
+ .metric:nth-child(3){border:0;padding-right:0}
+ .metric dd{font-size:clamp(1.025rem,5vw,1.4rem)}
+ .metrics{grid-template-columns:1fr 1.15fr;gap:12px;padding-block:12px}
+ .metric dt,.metric .unit{font-size:11.5px}
+ .metric:nth-child(2) dt,.metric:nth-child(3) dt{min-height:1.5em;margin-bottom:4px}
+ .metric:last-child{border-top:1px solid var(--line);padding-top:10px}
+ .control-head>label{margin-right:auto}
+ .shortcuts{margin:0}
+ .segmented label{padding-inline:7px}
+ .control-button.text{padding-inline:5px}
+ .control-caption{padding-inline:49px}
+ .range-row{gap:5px}
+ .figure-meta{font-size:11px;min-height:36px;gap:12px}
+ #fx-hover{white-space:normal;line-height:1.45}
+ .legend{gap:7px 16px;font-size:11.5px}
+ .legend>span{gap:6px}
+ .swatch{width:16px}
+ .coverage dl{display:block}
+ .coverage dl div{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0}
+ .coverage dt{min-height:0}
+ .coverage dd{white-space:nowrap;text-align:right;display:flex;flex-direction:column}
+ .coverage{margin-top:32px}
+ .outcome{font-size:.85rem}
+ .static-frame{right:47px}
+ .static-y,.static-x{font-size:11px}
+ .static-x:nth-of-type(even){display:none}
+}
+@media(max-width:466px){
+ .intro{padding:22px 0 14px}
+ .footer .theme-reset{order:1;flex-basis:100%;text-align:right}
+ .control-head>label{width:100%;line-height:1.2;padding-top:6px}
+ .seg-label{display:none}
+ .segmented label{padding-inline:6px}
+ .site-head{min-height:60px}.site-head a{font-size:.8rem}
+ .control-button.text{font-size:11.5px}
+}
+@media(max-width:365px){.static-x{display:none}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media(max-width:346px){.metric:nth-child(2) dt,.metric:nth-child(3) dt{min-height:3em}}
+@media(forced-colors:active){
+ .swatch,.swatch.future,.swatch.dot{border-color:CanvasText}
+ .swatch.inner,.swatch.full{background:CanvasText}
+ .segmented input:checked+span::after{background:CanvasText}
+ .plot{forced-color-adjust:none}
+ input[type="range"]{-webkit-appearance:auto;appearance:auto}
+}
+@media print{
+ .site-head,.chart-controls,.footer,.help,.downloads,.figure-meta,.example.text-link{display:none}
+ .wrap{width:100%}
+ .coverage,.metrics,figure,.outcome{break-inside:avoid}
+ .plot{height:225px}
+ .swatch.inner,.swatch.full{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ .baseline .plot canvas{visibility:hidden}
+ .baseline .fallback{visibility:visible}
+ .table-scroll{max-height:none;overflow:visible}
+ thead th{position:static}
+ tr{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="wrap site-head">
+ <a href="index.html"><span aria-hidden="true">←&nbsp; </span>Back to profile</a>
+ {{THEME_BUTTON}}
+</header>
+<main class="wrap" id="main" tabindex="-1">
+ <article id="financial-lab" aria-labelledby="fig-title">
+  <header class="intro">
+   <div>
+    <h1 id="fig-title">USD/KRW prediction intervals</h1>
+    <p class="help">Select a date to see the next 20 observations.</p>
+   </div>
+   <div class="snapshot">Data through <time id="last-obs" datetime="{{LAST_ISO}}">{{LAST_OBS}}</time></div>
+  </header>
+    <dl class="metrics">
+     <div class="metric"><dt>Forecast origin</dt><dd><time id="selected-date" datetime="{{ORIGIN_ISO}}">{{ORIGIN}}</time></dd></div>
+     <div class="metric"><dt>Rate at origin</dt><dd><span id="fx-rate">{{RATE}}</span><span class="unit">KRW per USD</span></dd></div>
+     <div class="metric"><dt>90% interval at step 20</dt><dd><span id="fx-range">{{RANGE}}</span><span class="unit" id="fx-range-pct">{{RANGE_PCT}}</span></dd></div>
+     <div class="metric"><dt>Annualized volatility</dt><dd><span id="fx-vol">{{VOL}}</span></dd></div>
+    </dl>
+    <figure>
+     <p id="fx-summary" hidden>{{SUMMARY}}</p>
+     <div class="figure-meta" aria-hidden="true"><span>KRW per USD</span><span id="fx-hover">20-step forecast horizon</span></div>
+     <div class="plot" id="plot" role="img" aria-labelledby="fig-title" aria-describedby="fx-summary">
+      <div class="fallback" aria-hidden="true"><div class="static-frame">{{STATIC_SVG}}</div></div>
+      <canvas id="plot-canvas" aria-hidden="true"></canvas>
+     </div>
+
+     <figcaption class="legend">
+      <span><span class="swatch" aria-hidden="true"></span>History</span>
+      <span><span class="swatch future" aria-hidden="true"></span>Later observations</span>
+      <span><span class="swatch inner" aria-hidden="true"></span>50% inner band</span>
+      <span><span class="swatch full" aria-hidden="true"></span>90% full band</span>
+      <span><span class="swatch dot" aria-hidden="true"></span>1-step miss</span>
+     </figcaption>
+    </figure>
+    <div class="chart-controls" role="group" aria-label="Chart controls">
+     <div class="control-head">
+      <label for="forecast-date">Forecast origin</label>
+      <div class="shortcuts">
+       <button type="button" class="control-button text" id="fx-complete" disabled>Last complete</button>
+       <button type="button" class="control-button text" id="fx-latest" disabled>Latest</button>
+      </div>
+      <fieldset id="fx-window">
+       <legend class="sr-only">Observations shown before the latest record</legend>
+       <div class="segmented">
+        <span class="seg-label" aria-hidden="true">Window</span>
+        <label><input type="radio" name="window" value="65" disabled><span>65</span></label>
+        <label><input type="radio" name="window" value="130" checked disabled><span>130</span></label>
+        <label><input type="radio" name="window" value="260" disabled><span>260</span></label>
+       </div>
+      </fieldset>
+     </div>
+     <div class="range-row">
+      <button type="button" id="fx-prev" class="control-button" aria-label="Previous observation" disabled>←</button>
+      <input id="forecast-date" type="range" min="0" max="{{SLIDER_MAX}}" step="1" value="{{SLIDER_VALUE}}" disabled aria-describedby="fx-keyboard" aria-valuetext="{{VALUETEXT}}">
+      <button type="button" id="fx-next" class="control-button" aria-label="Next observation" disabled>→</button>
+     </div>
+     <div class="control-caption"><span id="fx-start">{{START}}</span><span id="fx-end">{{LAST_OBS}}</span></div>
+     <p class="sr-only" id="fx-keyboard">Arrow keys move one observation. Page Up and Page Down move 20. Home selects the first visible observation; End selects the latest stored observation. The table below contains the forecast values.</p>
+    </div>
+
+    <p class="outcome" id="fx-outcome" role="status">{{OUTCOME}}</p>
+    <section class="coverage" aria-labelledby="coverage-title">
+     <h2 id="coverage-title">Coverage since 2000</h2>
+     <p>90% intervals per step · Overlapping windows <button class="text-link example" id="fx-example" type="button" hidden>Show a path that left the band and returned</button></p>
+     <dl>
+      <div><dt>Next observation inside</dt><dd><bdi id="coverage-one">{{ONE}}</bdi></dd></div>
+      <div><dt>20th observation inside</dt><dd><bdi id="coverage-end">{{FINAL}}</bdi></dd></div>
+      <div><dt>All 20 observations inside</dt><dd><bdi id="coverage-path">{{PATH}}</bdi></dd></div>
+     </dl>
+    </section>
+    <div class="disclosures">
+     <details id="method"><summary>Method &amp; data</summary>
+      <div class="details-content">
+       <div class="method-note">
+        <span>EWMA baseline (λ = 0.94)</span>
+        <button class="text-link" type="button" popovertarget="replication" aria-haspopup="dialog">Reproduce results</button>
+       </div>
+       <p class="sources"><a href="https://www.federalreserve.gov/releases/h10/hist/">Federal Reserve H.10</a> via {{SOURCE_LINK}}</p>
+       <div class="downloads">
+        <a id="download-python" href="tools/usdkrw.py" download="usdkrw.py" aria-label="Python coverage script">Python <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1v9m-3.5-3.5L8 10l3.5-3.5M2 10.5v3h12v-3"/></svg></a>
+        <a id="download-data" href="data/usdkrw.csv" download="usdkrw.csv" aria-label="Rates CSV, all observations">Rates CSV <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1v9m-3.5-3.5L8 10l3.5-3.5M2 10.5v3h12v-3"/></svg></a>
+        <a id="download-forecast" href="{{FORECAST_CSV}}" download="usdkrw-forecast-{{ORIGIN_ISO}}.csv" aria-label="Forecast CSV, {{ORIGIN}}">Forecast CSV <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1v9m-3.5-3.5L8 10l3.5-3.5M2 10.5v3h12v-3"/></svg></a>
+       </div>
+      </div>
+     </details>
+     <details id="forecast-data"><summary>Forecast table</summary>
+      <div class="details-content">
+       <section class="table-scroll" aria-label="Forecast values" tabindex="0">
+        <table>
+         <caption id="forecast-caption">{{CAPTION}}</caption>
+         <thead><tr><th scope="col" aria-label="Step"><span class="long-label">Step</span><span class="short-label">h</span></th><th scope="col">90% interval<small>Low / high</small></th><th scope="col">50% interval<small>Low / high</small></th><th scope="col" aria-label="Observed"><span class="long-label">Observed</span><span class="short-label">Obs.</span></th></tr></thead>
+         <tbody id="forecast-body">{{TABLE_ROWS}}</tbody>
+        </table>
+       </section>
+      </div>
+     </details>
+    </div>
+    <div id="replication" role="dialog" aria-labelledby="replication-title" popover>
+     <div class="replication-head">
+      <h3 id="replication-title">Coverage check</h3>
+      <button type="button" popovertarget="replication" popovertargetaction="hide" aria-label="Close coverage check">×</button>
+     </div>
+     <p>Run <code>python usdkrw.py</code> alongside <code>usdkrw.csv</code>.<br>Python 3.9+ · Standard library only</p>
+     <dl>
+      <div><dt>Next step</dt><dd>{{HIT_ONE}} / {{TOTAL}}</dd><dd>{{ONE}}</dd></div>
+      <div><dt>Step 20</dt><dd>{{HIT_END}} / {{TOTAL}}</dd><dd>{{FINAL}}</dd></div>
+      <div><dt>All 20 steps</dt><dd>{{HIT_PATH}} / {{TOTAL}}</dd><dd>{{PATH}}</dd></div>
+     </dl>
+     <p>Overlapping windows, common end dates from 2000 through {{LAST_OBS}}. H.10 publication can lag observation dates.</p>
+     <div class="interval-rule"><span>EWMA</span> <span role="math" aria-label="Variance at t equals 0.94 times the previous variance plus 0.06 times the current squared log return">σ²ₜ = 0.94 σ²ₜ₋₁ + 0.06 r²ₜ</span></div>
+     <div class="interval-rule"><span>Step <i>h</i></span> <span role="math" aria-label="Origin rate times the exponential of plus or minus z times origin volatility times the square root of h">Pₜ exp(±z σₜ √h)</span></div>
+     <p>Zero-mean Gaussian log returns. Start with the mean of the first 20 squared returns. Use rates through the forecast date and hold volatility fixed.</p>
+     <p>Steps count observations. Only annualized volatility uses √252.<br>90% per step (z ≈ 1.645) · 50% (z ≈ 0.674)</p>
+    </div>
+    <p class="widget-error" id="fx-error" hidden>The static chart, forecast table and method remain available.</p>
+    <noscript><p class="noscript-note">Static view. Enable JavaScript to change the forecast origin.</p></noscript>
+ </article>
+</main>
+<footer class="footer wrap">
+ <a href="index.html">SeungBin Hong</a>
+ {{THEME_RESET}}
+ <a href="https://github.com/HongRizon/hongrizon.github.io">Source code ↗</a>
+</footer>
+{{DATA}}
+<script>
+// file:// pages may open a local script in a tab instead of saving it.
+if(location.protocol==='file:'){
+ const script=document.getElementById('download-python');
+ if(!script.hasAttribute('data-local'))script.href='data:text/x-python;base64,{{LOCAL_PYTHON}}';
+}
+// Native popovers support touch, Escape and outside clicks without a script.
+const replication=document.getElementById('replication');
+replication.addEventListener('toggle',event=>{
+ if(event.newState==='open')replication.querySelector('button').focus({preventScroll:true});
+});
+function openLinkedDetails(){
+ const item=document.getElementById(location.hash.slice(1));
+ if(item?.tagName==='DETAILS')item.open=true;
+}
+openLinkedDetails();
+window.addEventListener('hashchange',openLinkedDetails);
+/* Progressive enhancement. The document, a matched static figure and a forecast table exist first. */
+(() => {
+ 'use strict';
+ const root=document.documentElement, $=id=>document.getElementById(id);
+ root.classList.add('js');
+ const forced=matchMedia('(forced-colors: active)');
+
+ const onMedia=(q,fn)=>q.addEventListener?q.addEventListener('change',fn):q.addListener(fn);
+ const MONTH=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+ onMedia(forced,()=>document.dispatchEvent(new Event('portfolio:theme')));
+ /* The static figure reserves exactly the space the interactive view will use. */
+ function chartError(error){
+  const lab=$('financial-lab');
+  lab.classList.remove('chart-ready');
+  lab.classList.add('chart-error');
+  $('fx-error').hidden=false;
+  console.error('Interactive figure unavailable:',error);
+ }
+ let started=false;
+ function startChart(){
+  if(started)return;started=true;
+  try{initChart()}catch(error){chartError(error)}
+ }
+ if('IntersectionObserver'in window){
+  const observer=new IntersectionObserver(entries=>{
+   if(entries.some(e=>e.isIntersecting)){observer.disconnect();startChart()}
+  },{rootMargin:'240px 0px'});
+  observer.observe($('financial-lab'));
+ }else startChart();
+
+ function initChart(){
+  const raw=JSON.parse($('usdkrw').textContent);
+  if(raw.encoding!=='cents-delta36-v1'||!Number.isSafeInteger(raw.firstCents)||raw.firstCents<=0||
+     typeof raw.deltaCents36!=='string'||typeof raw.gaps!=='string'||
+     !/^[1-9a-z]+$/.test(raw.gaps)||!/^\d{4}-\d{2}-\d{2}$/.test(raw.start))
+   throw new Error('Invalid embedded data format.');
+  const delta=raw.deltaCents36.split(','),N=delta.length+1,END=N-1;
+  if(N<300||raw.gaps.length!==N-1)throw new Error('Observation count mismatch.');
+  const price=new Float64Array(N),date=new Float64Array(N);
+  let cents=raw.firstCents;price[0]=cents/100;date[0]=Date.parse(raw.start+'T00:00:00Z');
+  if(!Number.isFinite(date[0])||new Date(date[0]).toISOString().slice(0,10)!==raw.start)throw new Error('Invalid start date.');
+  for(let i=1;i<N;i++){
+   if(!/^-?[0-9a-z]+$/.test(delta[i-1]))throw new Error('Invalid price delta.');
+   cents+=parseInt(delta[i-1],36);
+   if(!Number.isSafeInteger(cents)||cents<=0)throw new Error('Invalid price.');
+   price[i]=cents/100;
+   date[i]=date[i-1]+parseInt(raw.gaps[i-1],36)*86400000;
+  }
+  const f2=new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const f1=new Intl.NumberFormat('en-US',{minimumFractionDigits:1,maximumFractionDigits:1});
+  const f0=new Intl.NumberFormat('en-US',{maximumFractionDigits:0});
+  const signed=x=>(x<0?'−':'+')+f1.format(Math.abs(x*100))+'%';
+  const fmt=i=>{const d=new Date(date[i]);return `${String(d.getUTCDate()).padStart(2,'0')} ${MONTH[d.getUTCMonth()]} ${d.getUTCFullYear()}`};
+  const iso=i=>new Date(date[i]).toISOString().slice(0,10);
+  const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
+  const WARM=20,H=20,L=.94,Z90=1.6448536,Z50=.6744898,ANNUAL=Math.sqrt(252);
+  const sigma=new Float64Array(N),miss=new Int8Array(N),sqrt=new Float64Array(H*4+1);
+  for(let k=0;k<sqrt.length;k++)sqrt[k]=Math.sqrt(k/4);
+  let variance=0;
+  for(let i=1;i<=WARM;i++)variance+=Math.log(price[i]/price[i-1])**2;
+  variance/=WARM;
+  for(let i=0;i<=WARM;i++)sigma[i]=Math.sqrt(variance);
+  for(let i=WARM+1;i<N;i++){
+   const r=Math.log(price[i]/price[i-1]);
+   variance=L*variance+(1-L)*r*r;sigma[i]=Math.sqrt(variance);
+   if(i<WARM+2)continue; // the first evaluated index follows the warm-up window
+   if(r>Z90*sigma[i-1])miss[i]=1;else if(r< -Z90*sigma[i-1])miss[i]=-1;
+  }
+  const interval=(a,k,z=Z90)=>{const w=z*sigma[a]*Math.sqrt(k);return[price[a]*Math.exp(-w),price[a]*Math.exp(w)]};
+  const plot=$('plot'),canvas=$('plot-canvas'),slider=$('forecast-date'),lab=$('financial-lab'),hoverOut=$('fx-hover');
+  const windowInputs=[...document.querySelectorAll('input[name="window"]')];
+  const ctx=canvas.getContext('2d');
+  if(!ctx)throw new Error('Canvas 2D unavailable.');
+  const grid=document.createElement('canvas'),gc=grid.getContext('2d');
+  if(!gc)throw new Error('Canvas cache unavailable.');
+  const defaultHistory=Number(slider.max);
+  let history=Number(windowInputs.find(i=>i.checked)?.value)||defaultHistory;
+  let anchor=END-H,width=0,height=0,dpr=1,low=0,high=1,g=null,hover=null;
+  let previousAnchor=-1,previousHistory=-1;
+  let frame=0,layoutDirty=true,colorDirty=true,viewDirty=true,tableDirty=true,stopped=false;
+  let chartFont='sans-serif';
+  const C={},start=()=>Math.max(WARM+1,END-history);
+  const rows=[...$('forecast-body').rows];
+  const HOVER_DEFAULT=hoverOut.textContent;
+  function colors(){
+   const style=getComputedStyle(root);chartFont=getComputedStyle(document.body).fontFamily;
+   ['paper','ink','muted','line','strong','up','down','miss'].forEach(k=>C[k]=style.getPropertyValue('--'+k).trim());
+   C.bandA=parseFloat(style.getPropertyValue('--band-a'))||.12;C.bandB=parseFloat(style.getPropertyValue('--band-b'))||.19;
+   if(forced.matches){
+    const probe=document.createElement('span');
+    probe.style.cssText='position:absolute;color:CanvasText;background:Canvas';
+    document.body.append(probe);const p=getComputedStyle(probe);
+    C.ink=p.color;C.paper=p.backgroundColor;C.muted=C.line=C.strong=C.up=C.down=C.miss=C.ink;probe.remove();
+   }
+  }
+  function limits(){
+   low=Infinity;high=-Infinity;
+   for(let i=start();i<=END;i++){const [a,b]=interval(i,H);low=Math.min(low,a);high=Math.max(high,b)}
+   const pad=(high-low)*.055||1;low-=pad;high+=pad;
+  }
+  const crisp=v=>(Math.round(v*dpr-.5)+.5)/dpr;
+  function fit(){
+   const r=plot.getBoundingClientRect(),nd=Math.min(devicePixelRatio||1,2);
+   if(r.width===width&&r.height===height&&dpr===nd)return;
+   width=r.width;height=r.height;dpr=nd;
+   for(const c of [canvas,grid]){c.width=Math.max(1,Math.round(width*dpr));c.height=Math.max(1,Math.round(height*dpr))}
+   ctx.setTransform(dpr,0,0,dpr,0,0);gc.setTransform(dpr,0,0,dpr,0,0);
+  }
+  function geometry(){
+   const left=2,right=width<400?47:57,top=13,bottom=31;
+   const pw=width-left-right,ph=height-top-bottom,s=start(),end=END+H;
+   g={left,top,pw,ph,s,
+    X:i=>left+(i-s)/(end-s)*pw,
+    Y:p=>top+(1-(p-low)/(high-low))*ph
+   };
+  }
+  function niceStep(v){
+   const mag=10**Math.floor(Math.log10(v)),x=v/mag;
+   return(x<1.5?1:x<3.5?2:x<7.5?5:10)*mag;
+  }
+  function cacheGrid(){
+   const {X,Y,left,top,pw,ph}=g;
+   gc.clearRect(0,0,width,height);
+   gc.font=`${width<500?11:12}px ${chartFont}`;
+   gc.lineWidth=1;gc.textBaseline='middle';gc.textAlign='left';
+   const step=niceStep((high-low)/(width<500?4:5));
+   for(let v=Math.ceil(low/step)*step;v<high;v+=step){
+    const y=crisp(Y(v));gc.strokeStyle=C.line;
+    gc.beginPath();gc.moveTo(left,y);gc.lineTo(left+pw,y);gc.stroke();
+    gc.fillStyle=C.muted;gc.fillText(f0.format(v),left+pw+9,y);
+   }
+   let lastMonth=-1,lastX=-100;
+   for(let i=g.s;i<=END;i++){
+    const d=new Date(date[i]),m=d.getUTCFullYear()*12+d.getUTCMonth();
+    if(lastMonth===m)continue;
+    const initial=lastMonth===-1;lastMonth=m;
+    if(initial)continue;
+    const x=X(i),label=d.getUTCMonth()?MONTH[d.getUTCMonth()]:String(d.getUTCFullYear());
+    if(x-lastX<66||x>left+pw-46)continue;
+    lastX=x;
+    gc.strokeStyle=C.line;gc.beginPath();gc.moveTo(crisp(x),top+ph);gc.lineTo(crisp(x),top+ph+5);gc.stroke();
+    gc.fillStyle=C.muted;gc.textBaseline='alphabetic';gc.fillText(label,x+3,height-7);
+   }
+  }
+  function hoverTarget(){
+   if(hover===null||!g)return null;
+   const i=Math.round(hover),k=i-anchor;
+   if(i<g.s || i>Math.max(END,anchor+H))return null;
+   if(k>0 && k<=H)return {kind:'step',k,i};
+   return i<=END?{kind:'obs',i}:null;
+  }
+  function draw(){
+   if(width<10)return;
+   const {X,Y,left,top,pw,ph,s}=g,pa=price[anchor],sa=sigma[anchor];
+   ctx.clearRect(0,0,width,height);
+   ctx.drawImage(grid,0,0,grid.width,grid.height,0,0,width,height);
+   ctx.save();ctx.beginPath();ctx.rect(left,top-1,pw,ph+2);ctx.clip();
+   function band(z,color,opacity){
+    ctx.beginPath();ctx.moveTo(X(anchor),Y(pa));
+    for(let k=1;k<sqrt.length;k++)ctx.lineTo(X(anchor+k/4),Y(pa*Math.exp(z*sa*sqrt[k])));
+    ctx.lineTo(X(anchor+H),Y(pa));ctx.closePath();
+    ctx.fillStyle=color;ctx.globalAlpha=opacity;ctx.fill();ctx.globalAlpha=1;
+   }
+   band(Z90,C.up,C.bandA);band(Z50,C.up,C.bandB);band(-Z90,C.down,C.bandA);band(-Z50,C.down,C.bandB);
+   ctx.lineJoin='round';ctx.lineCap='round';ctx.strokeStyle=C.ink;ctx.lineWidth=1.5;
+   ctx.beginPath();ctx.moveTo(X(s),Y(price[s]));
+   for(let i=s+1;i<=anchor;i++)ctx.lineTo(X(i),Y(price[i]));
+   ctx.stroke();
+   if(anchor<END){
+    ctx.beginPath();ctx.moveTo(X(anchor),Y(pa));
+    for(let i=anchor+1;i<=END;i++)ctx.lineTo(X(i),Y(price[i]));
+    ctx.strokeStyle=C.ink;ctx.lineWidth=1.5;ctx.setLineDash([4,3]);ctx.stroke();ctx.setLineDash([]);
+   }
+   // Hollow dots mark misses independently of the shaded intervals.
+   for(let i=s+1;i<=END;i++){
+    if(!miss[i])continue;
+    ctx.beginPath();ctx.arc(X(i),Y(price[i]),3.5,0,Math.PI*2);
+    ctx.fillStyle=C.paper;ctx.fill();ctx.strokeStyle=C.miss;ctx.lineWidth=1.5;ctx.stroke();
+   }
+   ctx.strokeStyle=C.strong;ctx.lineWidth=1;
+   ctx.beginPath();ctx.moveTo(X(anchor),Y(pa));ctx.lineTo(X(anchor+H),Y(pa));ctx.stroke();
+   ctx.setLineDash([2,4]);ctx.beginPath();ctx.moveTo(crisp(X(anchor)),top);ctx.lineTo(crisp(X(anchor)),top+ph);ctx.stroke();ctx.setLineDash([]);
+   ctx.beginPath();ctx.arc(X(anchor),Y(pa),4,0,Math.PI*2);ctx.fillStyle=C.ink;ctx.fill();
+   ctx.strokeStyle=C.paper;ctx.lineWidth=1.5;ctx.stroke();
+   // Hover layer: a hairline snapped to the nearest observation or forecast step.
+   const t=hoverTarget();
+   if(t){
+    const x=crisp(X(t.i));
+    ctx.strokeStyle=C.strong;ctx.lineWidth=1;ctx.setLineDash([2,3]);
+    ctx.beginPath();ctx.moveTo(x,top);ctx.lineTo(x,top+ph);ctx.stroke();ctx.setLineDash([]);
+    if(t.kind==='step'){
+     const [lo,hi]=interval(anchor,t.k),[lo50,hi50]=interval(anchor,t.k,Z50);
+     ctx.strokeStyle=C.ink;ctx.lineWidth=1;
+     ctx.beginPath();ctx.moveTo(x,Y(lo));ctx.lineTo(x,Y(hi));ctx.stroke();
+     for(const v of [lo,lo50,hi50,hi]){ctx.beginPath();ctx.moveTo(x-4,crisp(Y(v)));ctx.lineTo(x+4,crisp(Y(v)));ctx.stroke()}
+     if(t.i<=END){
+      ctx.beginPath();ctx.arc(X(t.i),Y(price[t.i]),3.5,0,Math.PI*2);
+      ctx.fillStyle=C.paper;ctx.fill();ctx.strokeStyle=C.ink;ctx.lineWidth=1.5;ctx.stroke();
+     }
+    }else{
+     ctx.beginPath();ctx.arc(X(t.i),Y(price[t.i]),4,0,Math.PI*2);
+     ctx.fillStyle=C.paper;ctx.fill();ctx.strokeStyle=C.ink;ctx.lineWidth=1.5;ctx.stroke();
+    }
+   }
+   ctx.restore();
+  }
+  function describeHover(){
+   const t=hoverTarget();
+   if(!t){hoverOut.textContent=HOVER_DEFAULT;hoverOut.classList.remove('is-live');return}
+   let text;
+   if(t.kind==='step'){
+    const [lo,hi]=interval(anchor,t.k),[lo50,hi50]=interval(anchor,t.k,Z50);
+    text=`+${t.k}: 90% ${f2.format(lo)}–${f2.format(hi)}, 50% ${f2.format(lo50)}–${f2.format(hi50)}`;
+    if(t.i<=END)text+=`, observed ${f2.format(price[t.i])}`;
+   }else{
+    text=`${fmt(t.i)}: ${f2.format(price[t.i])}`;
+    if(t.i>0)text+=`, ${signed(price[t.i]/price[t.i-1]-1)} on the day`;
+    if(miss[t.i])text+=`, 1-step miss ${miss[t.i]>0?'above':'below'}`;
+   }
+   hoverOut.textContent=text;hoverOut.classList.add('is-live');
+  }
+  function firstBreach(a){
+   for(let k=1;k<=H;k++){
+    const [lo,hi]=interval(a,k),value=price[a+k];
+    if(value<lo||value>hi)return k;
+   }
+   return 0;
+  }
+  function describe(){
+   const [lo,hi]=interval(anchor,H),day=fmt(anchor);
+   lab.classList.toggle('baseline',anchor===END-H&&history===defaultHistory);
+   $('selected-date').textContent=day;$('selected-date').dateTime=iso(anchor);
+   $('fx-rate').textContent=f2.format(price[anchor]);
+   $('fx-range').textContent=`${f0.format(lo)}–${f0.format(hi)}`;
+   $('fx-range-pct').textContent=`${signed(lo/price[anchor]-1)} to ${signed(hi/price[anchor]-1)}`;
+   $('fx-vol').textContent=f1.format(sigma[anchor]*ANNUAL*100)+'%';
+   slider.min='0';slider.max=String(END-start());slider.value=String(anchor-start());
+   slider.setAttribute('aria-valuetext',`${day}, ${f2.format(price[anchor])} KRW per USD. 20-step 90 percent interval ${f2.format(lo)} to ${f2.format(hi)}.`);
+   $('fx-start').textContent=fmt(start());$('fx-end').textContent=fmt(END);
+   $('fx-prev').disabled=anchor===start();$('fx-next').disabled=anchor===END;$('fx-latest').disabled=anchor===END;
+   $('fx-complete').disabled=anchor===END-H;
+   let outcome;
+   if(anchor+H<=END){
+    const actual=price[anchor+H],position=actual<lo?'below':actual>hi?'above':'inside';
+    outcome=`After 20 observations: ${f2.format(actual)} KRW per USD, ${position} that date’s 90% interval.`;
+    const crossing=firstBreach(anchor);
+    outcome+=crossing?` First outside at step ${crossing} (${fmt(anchor+crossing)}).`:' All 20 observations stayed inside.';
+   }else if(anchor===END)outcome='Latest stored observation. The next 20 observations are not in this snapshot.';
+   else outcome=`${END-anchor} of 20 later observations available. The 20-step outcome is still pending.`;
+   // Text only: never inject data or arbitrary HTML into the page.
+   $('fx-outcome').textContent=outcome;
+   $('fx-summary').textContent=`Visible observations run from ${fmt(start())} to ${fmt(END)}, moving from ${f2.format(price[start()])} to ${f2.format(price[END])} KRW per USD. Forecast origin: ${day} at ${f2.format(price[anchor])}. The pointwise 20-step 90% interval is ${f2.format(lo)} to ${f2.format(hi)}. ${outcome}`;
+   tableDirty=true;if($('forecast-data').open)updateTable();
+   if($('method').open)updateDownloads();
+  }
+  function updateTable(){
+   if(!tableDirty)return;
+   $('forecast-caption').textContent='From '+fmt(anchor)+' · KRW per USD';
+   for(let k=1;k<=H;k++){
+    const cells=rows[k-1].cells;
+    const put=(cell,pair)=>{
+     cell.firstElementChild.textContent=f2.format(pair[0]);
+     cell.lastElementChild.textContent=f2.format(pair[1]);
+    };
+    put(cells[1],interval(anchor,k));
+    put(cells[2],interval(anchor,k,Z50));
+    const actual=cells[3],available=anchor+k<=END;
+    actual.textContent=available?f2.format(price[anchor+k]):'—';
+    if(available)actual.removeAttribute('aria-label');
+    else actual.setAttribute('aria-label','Not observed');
+   }
+   tableDirty=false;
+  }
+  function render(){
+   frame=0;if(stopped)return;
+   if(layoutDirty||viewDirty||colorDirty){
+    if(colorDirty)colors();
+    if(layoutDirty)fit();
+    if(viewDirty)limits();
+    geometry();cacheGrid();layoutDirty=viewDirty=colorDirty=false;
+   }
+   draw();
+   if(previousAnchor!==anchor||previousHistory!==history){
+    previousAnchor=anchor;previousHistory=history;
+    describe();
+   }
+   describeHover();
+  }
+  function updateChart(){
+   try{render()}catch(error){stopped=true;chartError(error)}
+  }
+  function queue(){
+   if(!frame&&!stopped)frame=requestAnimationFrame(updateChart);
+  }
+
+  // A completed forecast is selected on entry. Never move the origin automatically.
+  function clearHover(){if(hover!==null){hover=null;queue()}}
+  function select(i){
+   const next=clamp(Math.round(i),start(),END);
+   if(next===anchor)return;anchor=next;queue();
+  }
+  windowInputs.forEach(input=>input.addEventListener('change',()=>{
+   if(!input.checked)return;clearHover();
+   history=Number(input.value);anchor=clamp(anchor,start(),END);viewDirty=true;queue();
+  }));
+  slider.addEventListener('input',()=>{clearHover();select(start()+Number(slider.value))});
+  slider.addEventListener('keydown',e=>{
+   if(e.key==='PageUp'||e.key==='PageDown'){
+    e.preventDefault();clearHover();select(anchor+(e.key==='PageUp'?H:-H));
+   }
+  });
+  $('fx-prev').addEventListener('click',()=>{clearHover();select(anchor-1)});
+  $('fx-next').addEventListener('click',()=>{clearHover();select(anchor+1)});
+  $('fx-latest').addEventListener('click',()=>{clearHover();select(END)});
+
+  $('fx-complete').addEventListener('click',()=>{clearHover();select(END-H)});
+  // The profile and explorer use the same example, selected in the static build.
+  const exampleOrigin={{EXAMPLE}};
+  if(exampleOrigin>=0){
+   const example=$('fx-example');
+   example.hidden=false;
+   function showExample(){
+    clearHover();
+    const windowSize=windowInputs.find(el=>Number(el.value)>=END-exampleOrigin);
+    if(!windowSize)return;
+    windowSize.checked=true;
+    history=Number(windowSize.value);viewDirty=true;
+    anchor=exampleOrigin;
+   }
+   example.addEventListener('click',()=>{
+    showExample();queue();
+    slider.focus({preventScroll:true});
+    document.querySelector('.metrics').scrollIntoView({block:'start'});
+   });
+   if(location.hash==='#example'||root.hasAttribute('data-example'))showExample();
+   addEventListener('hashchange',()=>{if(location.hash==='#example'){showExample();queue()}});
+   document.addEventListener('portfolio:example',()=>{showExample();queue()});
+  }
+  $('forecast-data').addEventListener('toggle',()=>{if($('forecast-data').open)updateTable()});
+  let pointer=null,originX=0,originY=0,leftEdge=0,touch=false,moved=false;
+  const indexAt=x=>g?g.s+(x-leftEdge-g.left)/g.pw*(END+H-g.s):null;
+  function selectAt(x){const i=indexAt(x);if(i!==null)select(i)}
+  function hoverAt(x){
+   if(!g)return;
+   leftEdge=plot.getBoundingClientRect().left;
+   const i=indexAt(x);
+   if(i!==hover){hover=i;queue()}
+  }
+  plot.addEventListener('pointerdown',e=>{
+   if(e.button!==0||!e.isPrimary)return;
+   clearHover();
+   pointer=e.pointerId;originX=e.clientX;originY=e.clientY;leftEdge=plot.getBoundingClientRect().left;
+   touch=e.pointerType!=='mouse';moved=false;
+   if(!touch){plot.setPointerCapture(e.pointerId);selectAt(e.clientX)}
+  },{passive:true});
+  plot.addEventListener('pointermove',e=>{
+   if(pointer===null){if(e.pointerType==='mouse')hoverAt(e.clientX);return}
+   if(pointer!==e.pointerId)return;
+   const dx=e.clientX-originX,dy=e.clientY-originY;
+   if(touch){
+    if(!moved&&Math.abs(dy)>8&&Math.abs(dy)>Math.abs(dx)){pointer=null;return}
+    if(!moved&&Math.abs(dx)<8)return;
+    moved=true;
+   }
+   selectAt(e.clientX);
+  },{passive:true});
+  plot.addEventListener('pointerup',e=>{
+   if(pointer!==e.pointerId)return;
+   if(touch&&!moved&&Math.abs(e.clientY-originY)<8)selectAt(e.clientX);
+   pointer=null;
+  },{passive:true});
+  plot.addEventListener('pointercancel',()=>{pointer=null},{passive:true});
+  plot.addEventListener('lostpointercapture',()=>{pointer=null},{passive:true});
+  plot.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')clearHover()},{passive:true});
+  {{CSV_FUNCTION}}
+  let exportOrigin=END-H;
+  function updateDownloads(){
+   if(exportOrigin===anchor)return;
+   const a=$('download-forecast');
+   a.href=forecastURL(anchor,H,iso,price,interval,Z50);
+   a.download='usdkrw-forecast-'+iso(anchor)+'.csv';
+   a.setAttribute('aria-label','Forecast CSV, '+fmt(anchor));
+   exportOrigin=anchor;
+  }
+  $('method').addEventListener('toggle',()=>{if($('method').open)updateDownloads()});
+  $('download-forecast').addEventListener('click',updateDownloads);
+  function resize(){layoutDirty=true;queue()}
+  if('ResizeObserver'in window)new ResizeObserver(resize).observe(plot);
+  addEventListener('resize',resize,{passive:true});
+  document.addEventListener('portfolio:theme',()=>{colorDirty=true;queue()});
+  // A print preview may pause animation frames. Repaint the selected forecast
+  // synchronously when the page switches between screen and print colors.
+  function printLayout(){
+   if(stopped)return;
+   if(frame)cancelAnimationFrame(frame);
+   layoutDirty=colorDirty=true;
+   updateChart();
+  }
+  onMedia(matchMedia('print'),printLayout);
+  addEventListener('beforeprint',()=>{root.classList.add('printing');printLayout()});
+  addEventListener('afterprint',()=>{root.classList.remove('printing');printLayout()});
+  document.addEventListener('visibilitychange',()=>{
+   if(document.hidden){if(frame){cancelAnimationFrame(frame);frame=0}}
+   else{layoutDirty=true;queue()}
+  });
+  if(document.fonts)document.fonts.ready.then(()=>{colorDirty=true;queue()});
+  render();
+  lab.classList.add('chart-ready');
+  slider.disabled=false;
+  windowInputs.forEach(i=>i.disabled=false);
+ }
+})();
+</script>
+</body>
+</html>

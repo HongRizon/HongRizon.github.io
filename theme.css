@@ -1,0 +1,43 @@
+/* Shared by the profile and the forecast, including the offline edition. */
+@font-face{font-family:Inter;src:url(assets/Inter-Regular.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Inter;src:url(assets/Inter-Bold.woff2) format("woff2");font-weight:700;font-display:swap}
+@font-face{font-family:Lora;src:url(assets/Lora-Regular.woff2) format("woff2");font-display:swap}
+:root{
+ --ko:"Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic";
+ --sans:Inter,var(--ko),sans-serif;
+ --serif:Lora,Inter,var(--ko),serif;
+ --paper:#f9f9f5;--ink:#191f21;--text:#31393b;--muted:#565f62;--line:#d9dbd6;--strong:#7d8c88;
+ --accent:#10648d;--quiet:var(--accent);--rust:#bc7120;--plot:var(--accent);--wash:#edf1ed;
+ --band-a:.14;--band-b:.25;color-scheme:light
+}
+@media screen and (prefers-color-scheme:dark){
+ :root:not([data-theme="light"],.printing){
+  --paper:#101112;--ink:#f2f2ec;--text:#d6ddde;--muted:#acb9bb;--line:#343f41;--strong:#708584;
+  --accent:#68b4dc;--quiet:var(--accent);--plot:var(--accent);--wash:#1d292b;
+  --band-a:.17;--band-b:.32;color-scheme:dark
+ }
+}
+@media screen{
+ :root[data-theme="dark"]:where(:not(.printing)){
+  --paper:#101112;--ink:#f2f2ec;--text:#d6ddde;--muted:#acb9bb;--line:#343f41;--strong:#708584;
+  --accent:#68b4dc;--quiet:var(--accent);--plot:var(--accent);--wash:#1d292b;
+  --band-a:.17;--band-b:.32;color-scheme:dark
+ }
+}
+@media(prefers-contrast:more){
+ :root,:root[data-theme]{--muted:var(--ink);--text:var(--ink);--quiet:var(--ink);--rust:var(--ink);--strong:var(--ink);--line:var(--ink)}
+}
+@media print{
+ @page{size:A4 portrait;margin:14mm 15mm}
+ :root{--paper:white;--ink:black;--text:#222;--muted:#333;--accent:#144b42;--quiet:#213e39;--rust:#ac4c2d;--plot:#18776b;--line:#c6c9c8;--strong:#767d7b;color-scheme:light}
+}
+html{background:var(--paper);color:var(--ink)}
+.mode{display:inline-flex;align-items:center;justify-content:center;flex:none;width:44px;height:44px;color:var(--text)}
+.mode svg{width:23px;height:23px}
+.theme-reset{font:inherit;min-height:44px;color:var(--quiet);text-underline-offset:.2em}
+.theme-reset:hover{text-decoration:underline}
+@media screen and (prefers-reduced-motion:no-preference){
+ html,body,.topbar{transition:background-color .15s,color .15s,border-color .15s}
+}
+::selection{background:var(--ink);color:var(--paper)}
+a{color:var(--accent);text-decoration-color:var(--strong);text-decoration-color:color-mix(in srgb,currentColor 52%,transparent);text-underline-offset:.2em;text-decoration-thickness:1px}

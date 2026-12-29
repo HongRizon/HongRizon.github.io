@@ -1,55 +1,34 @@
-const { chromium } = require('playwright');
-const path = require('path');
-const fs = require('fs');
-const file = 'file://' + path.resolve(__dirname, '..', 'index.html');
-const out = path.resolve(__dirname, 'out'); fs.mkdirSync(out, { recursive: true });
-const { PNG } = (() => { try { return require('pngjs'); } catch { return {}; } })();
-
-(async () => {
-  const browser = await chromium.launch();
-  const widths = [320, 360, 390, 600, 820, 1024, 1280, 1440, 1920];
-  const summary = [];
-  for (const w of widths) {
-    for (const scheme of ['light', 'dark']) {
-      const ctx = await browser.newContext({ viewport: { width: w, height: 900 }, colorScheme: scheme, reducedMotion: 'reduce' });
-      const page = await ctx.newPage();
-      const errs = [];
-      page.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
-      page.on('pageerror', e => errs.push(e.message));
-      await page.goto(file);
-      await page.locator('#plot').scrollIntoViewIfNeeded();
-      await page.waitForFunction(() => document.getElementById('financial-lab').classList.contains('chart-ready'));
-      await page.waitForTimeout(300);
-      await page.evaluate(() => window.scrollTo(0, 0));
-      await page.waitForTimeout(200);
-      const m = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: innerWidth, h: document.documentElement.scrollHeight }));
-      summary.push(`${w}px ${scheme}: scrollWidth=${m.sw} (overflow ${m.sw > m.iw ? 'YES' : 'no'}), height=${m.h}, errors=${errs.length}`);
-      if ((w === 1440 || w === 390 || w === 820 || w === 320) ) {
-        await page.screenshot({ path: path.join(out, `full-${w}-${scheme}.png`), fullPage: true });
-      }
-      await ctx.close();
-    }
+// Offline visual regression matrix for both shipped documents.
+const {chromium}=require('./runner.js');
+const {pathToFileURL}=require('node:url');
+const path=require('node:path');
+const out=path.resolve(__dirname,'out');
+(async()=>{
+ const browser=await chromium.launch();
+ const errors=[];
+ const dimensions=[[320,720],[360,800],[375,820],[390,844],[430,900],[600,900],[768,1024],[781,830],[820,950],[960,900],[1024,768],[1280,800],[1440,900],[1534,937],[1920,1080]];
+ for(const name of ['index','usdkrw']){
+  const file=pathToFileURL(path.resolve(__dirname,'..',name+'.html')).href;
+  for(const scheme of ['light','dark','forced','nojs']){
+   const ctx=await browser.newContext({colorScheme:scheme==='dark'?'dark':'light',reducedMotion:'reduce',javaScriptEnabled:scheme!=='nojs',forcedColors:scheme==='forced'?'active':'none'});
+   const p=await ctx.newPage();
+   p.on('pageerror',e=>errors.push(e.message));
+   p.on('console',e=>{if(e.type()==='error')errors.push(e.text())});
+   await p.goto(file);
+   for(const [width,height] of dimensions){
+    if(['nojs','forced'].includes(scheme)&&![390,1280].includes(width))continue;
+    await p.setViewportSize({width,height});
+    if(scheme==='nojs')await p.waitForTimeout(130);
+    else await p.evaluate(async()=>{await document.fonts.ready; await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))});
+    const m=await p.evaluate(()=>({overflow:document.documentElement.scrollWidth-innerWidth,body:document.body.scrollHeight,firstPaper:document.querySelector('#pit-rae h3')?.getBoundingClientRect().top,wraps:[...document.querySelectorAll('h1,.article-body,.resources,.topwrap,.figline')].filter(el=>el.scrollWidth-el.clientWidth>2).map(el=>(el.className||el.tagName)+' +'+(el.scrollWidth-el.clientWidth)).join(', ')}));
+    if(m.overflow>0||m.wraps)errors.push(name+' '+width+' '+scheme+' '+JSON.stringify(m));
+    if(scheme==='light')console.log(name,width,'height',m.body,'first paper',m.firstPaper?.toFixed(0),'overflow',m.overflow);
+    if(name==='index' && [1534,390].includes(width) && scheme==='light')await p.screenshot({path:path.join(out,'HongRizon-'+width+'.png')});
+    if([320,390,781,820,1280,1440].includes(width))await p.screenshot({path:path.join(out,name+'-'+width+'-'+scheme+'.png'),fullPage:true});
+   }
+   await ctx.close();
   }
-  // forced colors
-  {
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, forcedColors: 'active', reducedMotion: 'reduce' });
-    const page = await ctx.newPage(); await page.goto(file);
-    await page.locator('#plot').scrollIntoViewIfNeeded();
-    await page.waitForFunction(() => document.getElementById('financial-lab').classList.contains('chart-ready'));
-    await page.waitForTimeout(300);
-    await page.locator('#work').scrollIntoViewIfNeeded();
-    await page.screenshot({ path: path.join(out, 'forced-colors.png'), fullPage: false });
-    await ctx.close();
-  }
-  // no JS
-  {
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, javaScriptEnabled: false });
-    const page = await ctx.newPage(); await page.goto(file);
-    const box = await page.locator('#financial-lab').boundingBox();
-    await page.screenshot({ path: path.join(out, 'nojs-figure.png'), fullPage: true, clip: { x: 0, y: box.y - 60, width: 1280, height: 1000 } });
-    await page.screenshot({ path: path.join(out, 'nojs-top.png'), fullPage: false });
-    await ctx.close();
-  }
-  console.log(summary.join('\n'));
-  await browser.close();
+ }
+ await browser.close();
+ if(errors.length){console.log(errors);process.exitCode=1}
 })();
